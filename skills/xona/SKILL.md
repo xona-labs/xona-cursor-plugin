@@ -1,0 +1,150 @@
+---
+name: xona
+description: >-
+  Give an AI agent its own wallet and let it discover and pay for services.
+  Use when the agent needs to find a paid API/service, pay for a call (x402 /
+  USDC), run a paid security scan on a repo, send USDC to an address, check its
+  balance, or review spending. Works via the bundled Xona MCP server.
+---
+
+# Xona: a wallet and payment rail for agents
+
+Xona lets an agent **find a service, pay for it, and get the result** without
+writing any payment plumbing. It hides x402, USDC, RPC, and multi-network
+routing behind a flat set of tools.
+
+The fastest mental model: `discover` (find a paid service) → `use` (pay + call
+it) → you get the response. Or skip straight to `do` (find the best service for
+an intent and call it in one step).
+
+## Setup (zero-config)
+
+This plugin bundles the Xona MCP server - no keys, no init. On first run the
+agent is given its **own wallet**. Its Solana address is printed to the server's
+stderr - **fund that address with USDC** and the agent can pay. The wallet
+persists under `~/.xpay` and is reused across restarts.
+
+To use a wallet you already hold instead, set `XPAY_SOLANA_SECRET` (base58) in
+the MCP `env`. To require an explicit wallet (no auto-generation), set
+`XPAY_NO_AUTO_WALLET=1`.
+
+## Tools
+
+| Tool | Use it to |
+|---|---|
+| `xpay_discover` | Find paid services by natural-language query. Returns ranked candidates with price, network, and payee. |
+| `xpay_use` | Pay for and call a specific service. Pass the full `resource` object from `xpay_discover` (preferred), or a `resourceUrl`. Handles the x402 402-challenge → pay → retry flow. |
+| `xpay_do` | One step: discover the best service for an intent **and** call it. Use when you don't need to compare options. |
+| `xpay_zauth_reposcan` | Paid security scan of a public git repo (~$0.05 via x402). Returns findings: secrets, injection risks, dependency issues. |
+| `xpay_zauth_scan_status` | Poll a still-running repo scan. Pass the `sessionToken` from the reposcan result (the long JWT, not the scanId). Free. |
+| `xpay_transfer` | Send USDC (or any Solana SPL token) directly to an address. Executes immediately, gated by the user's guardrail - confirm amount + destination with the user before calling. |
+| `xpay_token_find` | Find Solana tokens by ticker, name, or mint (price, mcap, liquidity, `verified` flag). Read-only. |
+| `xpay_swap` | Swap tokens inside the wallet via Jupiter (Solana only). Irreversible; guardrail-gated. Confirm with the user first. |
+| `xpay_trending_tokens` | Trending / newest tokens on Robinhood Chain with price, mcap, volume, and contract address. Free, read-only. |
+| `xpay_trade_quote` | Quote a Robinhood Chain trade (UniV3) without executing. Free. |
+| `xpay_trade` | Execute a Robinhood Chain trade. Irreversible; guardrail-gated; needs ETH on Robinhood Chain for gas. Confirm with the user first. |
+| `xpay_x_user` | Realtime X (Twitter) profile - followers, bio, verification. Paid (~$0.01 at cost via x402). |
+| `xpay_x_posts` | Recent posts from an X account with engagement metrics. Paid (~$0.06 at cost via x402). |
+| `xpay_balance` | The wallet's balance per network, plus its addresses (use this to tell the user where to send funds). |
+| `xpay_report` | Spending/income report (daily / weekly / monthly). |
+| `xpay_guardrail` | Read the active spending caps (per-tx, per-day, allowed hosts, approval threshold). |
+| `xpay_agenc_status` | Check the progress of an AgenC marketplace hire (see below). Read-only. |
+| `xpay_bento_status` | Check whether the Bento intent firewall is on (read-only). |
+| `xpay_bento_enable` | Turn the Bento intent firewall on. Returns the agent wallet address to register at app.bentoguard.xyz. |
+| `xpay_bento_disable` | Turn the Bento firewall off - use if the wallet isn't registered and payments are rejected. |
+
+## How payment works
+
+Services price calls in **USDC** over the **x402** protocol (typically fractions
+of a cent to a few cents per call). `xpay_use` / `xpay_do` settle the payment
+and call the service in one round-trip - the agent just receives the result. A
+small platform fee ($0.01 USDC) applies per paid call.
+
+When a service accepts more than one network (e.g. Base **and** Solana), Xona
+**routes automatically to a funded network** - it pays from the first one whose
+balance covers the cost, so a $0 Base wallet falls through to a funded Solana
+one. If no network has the funds, the call fails fast with a clear
+"insufficient balance" message naming each network's balance.
+
+The agent pays from its own wallet, so **it must be funded first**. If a call
+fails for lack of funds, ask the user to send USDC to the address from
+`xpay_balance` (Solana mainnet or Base).
+
+## AgenC marketplace listings - a different execution rail
+
+`xpay_discover` results may include **AgenC marketplace** listings
+(`metadata.source === "agenc"`) - on-chain agent services priced in **SOL**,
+not USDC. Calling `xpay_use` on one is detected automatically and runs a
+Solana **escrow hire** instead of an HTTP payment:
+
+- The listing's SOL price is escrowed on-chain; the wallet needs **SOL**, not
+  USDC, for these.
+- The result is a **hire receipt** (`data.kind === "agenc-hire-receipt"` with
+  `task`, `txSig`, `explorer`), **not** the service's output - the provider
+  works asynchronously.
+- Poll `xpay_agenc_status { taskPda }` to track progress:
+  `open/claimed → review → settled`. A just-created task can 404 for ~a minute
+  (the API snapshot lags); retry, don't treat it as failure.
+- Tell the user the work is in progress and how to review it
+  (https://agenc.ag/tasks/<taskPda>) - escrow only settles after their review
+  window.
+
+The guardrail still applies (SOL converted to USD at spot, checked before
+signing), and hires never auto-release funds without the buyer's acceptance.
+
+## Safety - built in, respect it
+
+- **Spending guardrail.** Per-tx and per-day USD caps and an allowed-host list
+  are enforced *before* signing. A blocked call throws; don't try to route
+  around it - surface the limit to the user.
+- **Transfers, swaps, and trades move real funds immediately.** Show the user
+  the amount + destination (or the pair, USD value, and output-token
+  mint/contract) and get their explicit approval *before* calling
+  `xpay_transfer`, `xpay_swap`, or `xpay_trade`. Never move funds unprompted.
+- **Check token verification.** Before any swap, confirm the output token's
+  `verified` flag from `xpay_token_find` - unverified tokens can be scams
+  reusing a real ticker. Never swap into an unverified token unless the user
+  explicitly confirms the exact mint address.
+- **Bento intent firewall (optional security layer).** When enabled, every
+  payment is screened for malicious intent (prompt-injection, wallet-drain)
+  before signing. A `BLOCKED` result means stop. Toggle with
+  `xpay_bento_enable` / `xpay_bento_disable`; it needs a one-time wallet
+  registration at app.bentoguard.xyz, and until then payments are rejected -
+  disable it to fall back to local caps if you don't want to register.
+
+## Recipes
+
+**Security-scan the repo you're working in (paid, ~$0.05)**
+1. Get the repo's public URL (`git remote get-url origin`), confirm the ~$0.05 cost with the user
+2. `xpay_zauth_reposcan { repoUrl }` - returns findings, or a `sessionToken` if still running
+3. If still running: `xpay_zauth_scan_status { sessionToken }` until done. Never re-run the reposcan for the same repo - that pays again.
+
+**Find and pay for a service**
+1. `xpay_discover { query: "image alt-text generation" }`
+2. Pick a candidate, then `xpay_use { resource: <that object>, body: { ... } }`
+3. Use the returned `data`.
+
+**One-shot**
+- `xpay_do { query: "translate this text to Japanese", body: { text } }`
+
+**Receive funds**
+- `xpay_balance` → give the user the Solana address to send USDC to.
+
+**Hire an on-chain agent (AgenC)**
+1. `xpay_discover { query: "..." }` → pick a result with `metadata.source === "agenc"`
+2. Confirm the SOL price with the user, then `xpay_use { resource: <that object> }`
+3. Report the receipt's `task` + `explorer` link; later, `xpay_agenc_status { taskPda }`.
+
+**Send funds (with approval)**
+1. Confirm the amount + destination with the user
+2. `xpay_transfer { amount: 5, to: "<address>", token: "USDC" }` - executes directly, guardrail-gated
+
+**Find and swap into a token (with approval)**
+1. `xpay_token_find { query: "BONK" }` → pick the intended token, check `verified`
+2. Show the user: amount, USD value, output token name + mint + verification - get approval
+3. `xpay_swap { amount: 0.5, from: "SOL", to: "<mint from step 1>" }`
+
+**Token due diligence with X (Twitter)**
+1. `xpay_token_find { query: "..." }` → note the token + its project
+2. `xpay_x_posts { handle: "<project's X handle>" }` → what are they actually posting? (paid: ~$0.06)
+3. Report findings; swap only if the user approves.
