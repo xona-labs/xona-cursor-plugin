@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "xona": {
+      "command": "npx",
+      "args": ["-y", "@xona-labs/xpay", "mcp"]
+    }
+  }
+}
