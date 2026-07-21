@@ -1,6 +1,9 @@
 ---
 name: xona-status
-description: Show the agent wallet's balances, addresses, spending caps, and recent spend.
+description: >-
+  Show the agent wallet's balances, addresses, spending caps, and recent
+  spend. Use when the user asks for wallet status, balance, funding address,
+  spending limits, or what the agent has spent.
 ---
 
 # Xona wallet status

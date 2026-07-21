@@ -1,6 +1,9 @@
 ---
 name: xona-reposcan
-description: Run a paid (~$0.05) security scan on this repo via zauth - secrets, injection risks, dependency issues.
+description: >-
+  Run a paid (~$0.05) security scan on this repo via zauth - secrets,
+  injection risks, dependency issues. Use when the user asks to security-scan
+  or audit the current repo with Xona/zauth.
 ---
 
 # Security-scan this repo (paid, ~$0.05)

@@ -1,7 +1,7 @@
 {
   "name": "xona",
   "displayName": "Xona Agent Wallet & Payments",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Give Cursor's agent its own wallet: discover 20k+ paid APIs, pay per call with x402/USDC, run paid security scans on the repo you're in, and scaffold payments into the agents you build.",
   "author": {
     "name": "Xona Labs"

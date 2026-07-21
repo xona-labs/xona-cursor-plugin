@@ -12,18 +12,19 @@ Built on [`@xona-labs/xpay`](https://www.npmjs.com/package/@xona-labs/xpay)
 
 | Component | What it does |
 |---|---|
-| **MCP server** (`mcp.json`) | The full xpay toolset: `xpay_discover`, `xpay_use`, `xpay_do`, `xpay_balance`, `xpay_transfer`, `xpay_swap`, `xpay_trade`, zauth repo scans, X (Twitter) data, AgenC marketplace hires. |
+| **MCP server** (`.mcp.json`) | The full xpay toolset: `xpay_discover`, `xpay_use`, `xpay_do`, `xpay_balance`, `xpay_transfer`, `xpay_swap`, `xpay_trade`, zauth repo scans, X (Twitter) data, AgenC marketplace hires. |
 | **`xona` skill** | Teaches the agent the discover → pay → result flow, payment routing, AgenC escrow hires, and the safety model. |
 | **`xona-integrate` skill** | Teaches the agent to add payments to *your* agent projects with the TypeScript SDK (`createXPay`, `forClaude`/`forOpenAI`/`forGemini`). |
-| **`/xona-status` command** | Wallet balances, addresses, spending caps, recent spend. |
-| **`/xona-reposcan` command** | Paid (~$0.05) security scan of the current repo: secrets, injection risks, dependency issues. |
+| **`xona-status` skill** | Wallet balances, addresses, spending caps, recent spend. |
+| **`xona-reposcan` skill** | Paid (~$0.05) security scan of the current repo: secrets, injection risks, dependency issues. |
 | **Spend-safety rule** | Always on: paid tools require explicit user approval, free lookups preferred, guardrail blocks are surfaced, never bypassed. |
 
 ## Zero-config wallet
 
 On first run the MCP server generates a wallet for the agent and persists it
-under `~/.xpay`. Fund its Solana address with USDC (the agent tells you the
-address via `/xona-status`) and paid tools work. No API keys, no signup.
+under `~/.xpay`. Fund its Solana address with USDC (ask the agent for its
+wallet status and it tells you the address) and paid tools work. No API keys,
+no signup.
 
 Already have a wallet? Set `XPAY_SOLANA_SECRET` in the server's `env`.
 
@@ -38,9 +39,9 @@ additionally requires the agent to confirm every paid call with you first.
 
 - *"What's trending on Robinhood Chain?"* - free market data
 - *"Find me a paid image-generation API and show prices"* - catalog discovery
-- `/xona-status` - wallet + caps at a glance
-- `/xona-reposcan` - the killer demo: a real x402 micropayment that buys a
-  security scan of the repo you're sitting in
+- *"Show me the agent wallet status"* - wallet + caps at a glance
+- *"Run a Xona security scan on this repo"* - the killer demo: a real x402
+  micropayment that buys a security scan of the repo you're sitting in
 
 ## License
 
